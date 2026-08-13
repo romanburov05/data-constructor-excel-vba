@@ -439,11 +439,11 @@ Function ProcessLineBreaks(text As String) As String
     ' Заменяем различные виды переносов строк на унифицированный разделитель
     Dim result As String
     result = text
-    result = Replace(result, Chr(10), " |SPLIT| ")   ' LF
-    result = Replace(result, Chr(13), " |SPLIT| ")   ' CR
-    result = Replace(result, vbCrLf, " |SPLIT| ")    ' CR+LF
-    result = Replace(result, vbLf, " |SPLIT| ")      ' Line feed
-    result = Replace(result, vbCr, " |SPLIT| ")      ' Carriage return
+    result = Replace(result, Chr(10), " ")   ' LF
+    result = Replace(result, Chr(13), " ")   ' CR
+    result = Replace(result, vbCrLf, " ")    ' CR+LF
+    result = Replace(result, vbLf, " ")      ' Line feed
+    result = Replace(result, vbCr, " ")      ' Carriage return
     
     ' Убираем множественные пробелы
     result = Application.WorksheetFunction.Trim(result)
