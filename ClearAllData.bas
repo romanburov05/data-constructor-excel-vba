@@ -1,4 +1,3 @@
-Attribute VB_Name = "ClearAllData"
 ' МАКРОС ОЧИСТКИ ДАННЫХ
 Sub ClearAllDataAndFormattingSimple()
     Dim headerRow As Range
@@ -31,7 +30,7 @@ Sub ClearAllDataAndFormattingSimple()
                      "ПОДТВЕРЖДЕНИЕ ПОЛНОЙ ОЧИСТКИ")
     
     If response <> vbYes Then
-        GoTo Cleanup
+        GoTo CleanUp
     End If
     
     ' РАСКРЫВАЕМ ВСЕ ФИЛЬТРЫ ПЕРЕД ОЧИСТКОЙ
@@ -49,9 +48,9 @@ Sub ClearAllDataAndFormattingSimple()
     ' ОЧИСТКА ТОЛЬКО ИСПОЛЬЗУЕМОГО ДИАПАЗОНА
     If Not ws.UsedRange Is Nothing Then
         With ws.UsedRange
-            If .Rows.count > 1 Then
+            If .Rows.Count > 1 Then
                 ' Очищаем все, кроме первой строки
-                .Offset(1, 0).Resize(.Rows.count - 1, .Columns.count).Clear
+                .Offset(1, 0).Resize(.Rows.Count - 1, .Columns.Count).Clear
             End If
         End With
     End If
@@ -79,7 +78,7 @@ Sub ClearAllDataAndFormattingSimple()
            "Фильтр в первой строке сохранен.", _
            vbInformation, "Готово"
 
-Cleanup:
+CleanUp:
     ' ВОССТАНАВЛИВАЕМ НАСТРОЙКИ EXCEL И ОЧИЩАЕМ ПАМЯТЬ
     Application.DisplayAlerts = True
     Application.ScreenUpdating = True
@@ -96,7 +95,7 @@ Cleanup:
 ErrorHandler:
     MsgBox "Произошла ошибка при очистке данных: " & Err.Description & vbCrLf & _
            "Номер ошибки: " & Err.Number, vbCritical
-    Resume Cleanup
+    Resume CleanUp
 End Sub
 ' ФУНКЦИЯ ДЛЯ РАСКРЫТИЯ ВСЕХ ФИЛЬТРОВ
 Sub ShowAllFilteredData(ws As Worksheet)
@@ -176,7 +175,7 @@ Sub ApplyCleanFormatting()
     ' ПРАВИЛЬНЫЙ ПЕРЕСЧЕТ ИСПОЛЬЗУЕМОГО ДИАПАЗОНА
     ResetUsedRange ws
 
-Cleanup:
+CleanUp:
     Application.ScreenUpdating = True
     Set ws = Nothing
     Set filterRange = Nothing
@@ -184,7 +183,7 @@ Cleanup:
 
 ErrorHandler:
     MsgBox "Ошибка при применении форматирования: " & Err.Description, vbExclamation
-    Resume Cleanup
+    Resume CleanUp
 End Sub
 ' ОЧИСТКА "ПРИЗРАЧНЫХ" ЯЧЕЕК ЗА ПРЕДЕЛАМИ ИСПОЛЬЗУЕМОГО ДИАПАЗОНА
 Sub CleanGhostCells(ws As Worksheet)
@@ -208,11 +207,11 @@ Sub CleanGhostCells(ws As Worksheet)
     ' ЕСЛИ ЕСТЬ ДАННЫЕ - ОЧИЩАЕМ ВСЕ, ЧТО ЗА ПРЕДЕЛАМИ
     If lastRow > 0 And lastCol > 0 Then
         ' ОЧИЩАЕМ ФОРМАТЫ И ДАННЫЕ ЗА ПРЕДЕЛАМИ ИСПОЛЬЗУЕМОЙ ОБЛАСТИ
-        If lastRow < ws.Rows.count Then
-            ws.Range(ws.Cells(lastRow + 1, 1), ws.Cells(ws.Rows.count, ws.Columns.count)).Clear
+        If lastRow < ws.Rows.Count Then
+            ws.Range(ws.Cells(lastRow + 1, 1), ws.Cells(ws.Rows.Count, ws.Columns.Count)).Clear
         End If
-        If lastCol < ws.Columns.count Then
-            ws.Range(ws.Cells(1, lastCol + 1), ws.Cells(ws.Rows.count, ws.Columns.count)).Clear
+        If lastCol < ws.Columns.Count Then
+            ws.Range(ws.Cells(1, lastCol + 1), ws.Cells(ws.Rows.Count, ws.Columns.Count)).Clear
         End If
     Else
         ' ЕСЛИ НЕТ ДАННЫХ - ОЧИЩАЕМ ВЕСЬ ЛИСТ
@@ -239,4 +238,3 @@ Sub ResetUsedRange(ws As Worksheet)
     Set tempRange = ws.UsedRange ' Это вызовет пересчет UsedRange
     Set tempRange = Nothing
 End Sub
-
