@@ -3,7 +3,6 @@ Attribute VB_Name = "Numbers"
 Sub ExtractNumbersOptimized()
     Dim lastRow As Long
     Dim i As Long
-    Dim pattern As String
     Dim regEx As Object
     Dim matches As Object
     Dim dataArray() As Variant
@@ -24,16 +23,7 @@ Sub ExtractNumbersOptimized()
     On Error GoTo ErrorHandler
     
     ' Создаем regex объект ОДИН РАЗ
-    Set regEx = CreateObject("VBScript.RegExp")
-    
-    ' Улучшенный паттерн для поиска номеров
-    pattern = "[А-Я]{2,4}\.\d{2,6}\.\d{2,6}(-\d{1,3})?"
-    
-    With regEx
-        .Global = True
-        .IgnoreCase = False
-        .pattern = pattern
-    End With
+    Set regEx = CreateRegExp(Settings.PRODUCT_NUMBER_PATTERN)
     
     ' Определяем последнюю строку в столбце A
     lastRow = Cells(Rows.count, 1).End(xlUp).Row
@@ -45,7 +35,7 @@ Sub ExtractNumbersOptimized()
     End If
     
     ' ВЫЗОВ МАКРОСА ДЛЯ ФОРМАТИРОВАНИЯ ПЕРЕД ОБРАБОТКОЙ
-    ApplyStandardFormatting ws, lastRow
+    ApplyStandardFormatting ws, lastRow, setColumnWidth:=True
     
     ' ОПТИМИЗАЦИЯ: ЗАГРУЖАЕМ ВСЕ ДАННЫЕ В МАССИВ ЗА 1 ОПЕРАЦИЮ
     dataArray = Range("A2:A" & lastRow).value
@@ -120,34 +110,4 @@ ErrorHandler:
            "Номер ошибки: " & Err.Number & vbCrLf & _
            "Строка: " & i, vbCritical
     Resume Cleanup
-End Sub
-
-' Функция для применения стандартного форматирования к строкам данных (со 2-й и ниже)
-Sub ApplyStandardFormatting(ws As Worksheet, lastRow As Long)
-    Dim dataRange As Range
-    
-    ' Проверяем, есть ли данные для форматирования
-    If lastRow < 2 Then Exit Sub
-    
-    ' Определяем диапазон: все столбцы, строки со 2-й до lastRow
-    Set dataRange = ws.Range(ws.Cells(2, 1), ws.Cells(lastRow, ws.Columns.count))
-    
-    ' Сбрасываем всё форматирование (шрифты, заливки, границы и т.п.)
-    dataRange.ClearFormats
-    
-    ' Применяем стандартное форматирование
-    With dataRange
-        .Font.Name = "Arial"           ' Шрифт
-        .Font.Size = 10                ' Размер шрифта
-        .HorizontalAlignment = xlLeft  ' Выравнивание по левому краю
-        .VerticalAlignment = xlCenter  ' Выравнивание по центру по вертикали
-        .WrapText = False              ' Перенос текста отключён
-        .Borders.LineStyle = xlNone    ' Нет границ
-        .Interior.Color = xlNone       ' Нет заливки
-        .RowHeight = 15
-    End With
-    
-    ' УСТАНАВЛИВАЕМ ШИРИНУ СТОЛБЦОВ ОТДЕЛЬНО
-    ws.Columns.ColumnWidth = 30
-    
 End Sub

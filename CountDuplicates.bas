@@ -103,7 +103,7 @@ Sub CountDuplicates()
     Next i
     
     ' ПРИМЕНЯЕМ ФОРМАТИРОВАНИЕ КО ВСЕМУ ЛИСТУ
-    ApplyStandardFormatting ws, lastRow
+    ApplyStandardFormatting ws, lastRow, setColumnWidth:=True, resetFont:=True
     
     ' Очищаем столбец B начиная со 2 строки (только содержимое)
     ws.Range("B2:B" & ws.Rows.Count).ClearContents
@@ -168,35 +168,3 @@ ErrorHandler:
            "Строка: " & i, vbCritical
     Resume CleanUp
 End Sub
-
-' Функция для применения стандартного форматирования к строкам данных (со 2-й и ниже)
-Sub ApplyStandardFormatting(ws As Worksheet, lastRow As Long)
-    Dim dataRange As Range
-    
-    ' Проверяем, есть ли данные для форматирования
-    If lastRow < 2 Then Exit Sub
-    
-    ' Определяем диапазон: все столбцы, строки со 2-й до lastRow
-    Set dataRange = ws.Range(ws.Cells(2, 1), ws.Cells(lastRow, ws.Columns.Count))
-    
-    ' Сбрасываем всё форматирование (шрифты, заливки, границы и т.п.)
-    dataRange.ClearFormats
-    
-    ' Применяем стандартное форматирование ТОЛЬКО К ДАННЫМ (строки 2 и ниже)
-    With dataRange
-        .Font.Name = "Arial"           ' Шрифт
-        .Font.Size = 10                ' Размер шрифта
-        .Font.Bold = False             ' Не жирный
-        .Font.Color = RGB(0, 0, 0)     ' Черный цвет
-        .HorizontalAlignment = xlLeft  ' Выравнивание по левому краю
-        .VerticalAlignment = xlCenter  ' Выравнивание по центру по вертикали
-        .WrapText = False              ' Перенос текста отключён
-        .Borders.LineStyle = xlNone    ' Нет границ
-        .Interior.Color = xlNone       ' Нет заливки
-        .RowHeight = 15                ' Высота строк
-    End With
-    
-    ' Устанавливаем ширину ВСЕХ столбцов = 30
-    ws.Cells.ColumnWidth = 30
-End Sub
-

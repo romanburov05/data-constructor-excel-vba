@@ -11,12 +11,12 @@ Sub CopyFileNamesFromFolders()
     Dim maxFiles As Long
     
     ' Настройки из листа "Настройки"
-    Set wsSettings = ThisWorkbook.Sheets("Настройки")
+    Set wsSettings = ThisWorkbook.Worksheets(Settings.SHEET_NAME)
     
     ' Получаем настройки из листа "Настройки"
-    folderPaths = Trim(wsSettings.Range("B37").value)
-    targetColRef = Trim(wsSettings.Range("B38").value)
-    startRow = wsSettings.Range("B39").value
+    folderPaths = Trim(wsSettings.Range(Settings.FILENAMES_FOLDERS).Value)
+    targetColRef = UCase(Trim(wsSettings.Range(Settings.FILENAMES_TARGET_COLUMN).Value))
+    startRow = wsSettings.Range(Settings.FILENAMES_START_ROW).Value
     
     ' Преобразуем обозначение столбца в число с поддержкой букв
     targetCol = ColumnLetterToNumber(targetColRef)
@@ -175,88 +175,6 @@ ErrorHandler:
     Resume Cleanup
 End Sub
 
-' Функция преобразования буквы столбца в номер
-Function ColumnLetterToNumber(columnRef As String) As Integer
-    Dim columnNum As Integer
-    Dim i As Integer
-    Dim char As String
-    
-    On Error GoTo ErrorHandler
-    
-    ' Убираем пробелы и переводим в верхний регистр
-    columnRef = UCase(Trim(columnRef))
-    
-    ' Если указано число, просто возвращаем его
-    If IsNumeric(columnRef) Then
-        columnNum = CInt(columnRef)
-        ' Проверяем, что номер столбца в допустимом диапазоне
-        If columnNum >= 1 And columnNum <= 16384 Then
-            ColumnLetterToNumber = columnNum
-        Else
-            ColumnLetterToNumber = 0
-        End If
-        Exit Function
-    End If
-    
-    ' Если указаны буквы, преобразуем в число
-    columnNum = 0
-    For i = 1 To Len(columnRef)
-        char = Mid(columnRef, i, 1)
-        ' Проверяем, что символ является буквой
-        If char < "A" Or char > "Z" Then
-            ColumnLetterToNumber = 0
-            Exit Function
-        End If
-        columnNum = columnNum * 26 + (Asc(char) - Asc("A") + 1)
-    Next i
-    
-    ' Проверяем, что номер столбца в допустимом диапазоне
-    If columnNum >= 1 And columnNum <= 16384 Then
-        ColumnLetterToNumber = columnNum
-    Else
-        ColumnLetterToNumber = 0
-    End If
-    
-    Exit Function
-    
-ErrorHandler:
-    ColumnLetterToNumber = 0
-End Function
-
-' Функция для получения имени столбца (для сообщений)
-Function GetColumnName(columnRef As String) As String
-    Dim columnNum As Integer
-    
-    ' Если указаны буквы, возвращаем как есть
-    If Not IsNumeric(columnRef) Then
-        GetColumnName = UCase(Trim(columnRef))
-    Else
-        ' Если указано число, пытаемся преобразовать в буквы
-        columnNum = CInt(columnRef)
-        GetColumnName = GetColumnLetter(columnNum)
-    End If
-End Function
-
-' Функция преобразования номера столбца в буквы
-Function GetColumnLetter(columnNumber As Integer) As String
-    Dim columnLetter As String
-    Dim remainder As Integer
-    
-    If columnNumber < 1 Or columnNumber > 16384 Then
-        GetColumnLetter = CStr(columnNumber)
-        Exit Function
-    End If
-    
-    columnLetter = ""
-    While columnNumber > 0
-        remainder = (columnNumber - 1) Mod 26
-        columnLetter = Chr(65 + remainder) & columnLetter
-        columnNumber = (columnNumber - remainder - 1) \ 26
-    Wend
-    
-    GetColumnLetter = columnLetter
-End Function
-
 ' Функция для показа модального окна с настройками копирования файлов
 Function ShowCopySettingsConfirmation(folderPaths As String, targetColRef As String, startRow As Integer) As Boolean
     Dim message As String
@@ -286,4 +204,3 @@ Function ShowCopySettingsConfirmation(folderPaths As String, targetColRef As Str
     ' Возвращаем True если пользователь нажал "Да"
     ShowCopySettingsConfirmation = (response = vbYes)
 End Function
-

@@ -14,17 +14,17 @@ Sub CompareDataInCurrentFile()
     Dim newIndex As Long
     
     ' Настройки из листа "Настройки"
-    Set wsSettings = ThisWorkbook.Sheets("Настройки")
+    Set wsSettings = ThisWorkbook.Worksheets(Settings.SHEET_NAME)
     
     ' Получаем настройки из указанных строк
-    compareCols = Trim(wsSettings.Range("B30").value)
-    partialMatch = UCase(Trim(wsSettings.Range("B31").value))
-    deleteNonMatching = UCase(Trim(wsSettings.Range("B32").value))
-    highlightMatching = UCase(Trim(wsSettings.Range("B33").value))
+    compareCols = Trim(wsSettings.Range(Settings.COMPARE_COLUMNS).Value)
+    partialMatch = UCase(Trim(wsSettings.Range(Settings.COMPARE_PARTIAL).Value))
+    deleteNonMatching = UCase(Trim(wsSettings.Range(Settings.COMPARE_DELETE_UNMATCHED).Value))
+    highlightMatching = UCase(Trim(wsSettings.Range(Settings.COMPARE_HIGHLIGHT_MATCHES).Value))
     
     ' Проверяем обязательную настройку - столбцы для сравнения
     If compareCols = "" Then
-        MsgBox "Ошибка: Не указаны столбцы для сравнения в строке 30!", vbExclamation
+        MsgBox "Укажите столбцы для сравнения в ячейке " & Settings.COMPARE_COLUMNS & ".", vbExclamation
         Exit Sub
     End If
     
@@ -123,7 +123,7 @@ Sub CompareDataInCurrentFile()
                 matchRow = 0
                 
                 ' ПОИСК СОВПАДЕНИЙ В ЗАВИСИМОСТИ ОТ РЕЖИМА
-                If partialMatch = "ДА" Then
+                If partialMatch = Settings.VALUE_YES Then
                     ' ЧАСТИЧНОЕ СОВПАДЕНИЕ: ищем вхождение value1 в value2 или value2 в value1
                     Dim key As Variant
                     For Each key In dict.Keys
@@ -180,7 +180,7 @@ Sub CompareDataInCurrentFile()
         If Not matchedRows1.Exists(i) Then
             If Not IsEmpty(dataArray1(i, 1)) Then
                 ' ЕСЛИ НУЖНО УДАЛЯТЬ НЕСОВПАДАЮЩИЕ - ПРОПУСКАЕМ
-                If deleteNonMatching <> "ДА" Then
+                If deleteNonMatching <> Settings.VALUE_YES Then
                     newData1(newIndex, 1) = dataArray1(i, 1)
                     newIndex = newIndex + 1
                 End If
@@ -193,7 +193,7 @@ Sub CompareDataInCurrentFile()
         If Not matchedRows2.Exists(i) Then
             If Not IsEmpty(dataArray2(i, 1)) Then
                 ' ЕСЛИ НУЖНО УДАЛЯТЬ НЕСОВПАДАЮЩИЕ - ПРОПУСКАЕМ
-                If deleteNonMatching <> "ДА" Then
+                If deleteNonMatching <> Settings.VALUE_YES Then
                     ' Находим текущий максимальный индекс
                     Dim currentMax As Long
                     currentMax = newIndex
@@ -228,7 +228,7 @@ Sub CompareDataInCurrentFile()
     End If
     
     ' ВЫДЕЛЯЕМ СОВПАДАЮЩИЕ СТРОКИ (если нужно)
-    If highlightMatching = "ДА" Then
+    If highlightMatching = Settings.VALUE_YES Then
         wsData.UsedRange.Interior.ColorIndex = xlNone
         For i = 1 To finalSize
             If Not IsEmpty(newData1(i, 1)) And Not IsEmpty(newData2(i, 1)) Then
@@ -239,7 +239,7 @@ Sub CompareDataInCurrentFile()
                 Dim isMatch As Boolean
                 isMatch = False
                 
-                If partialMatch = "ДА" Then
+                If partialMatch = Settings.VALUE_YES Then
                     ' Проверяем частичное совпадение
                     If InStr(1, val1, val2, vbTextCompare) > 0 Or _
                        InStr(1, val2, val1, vbTextCompare) > 0 Then
@@ -266,8 +266,8 @@ Sub CompareDataInCurrentFile()
     
     message = "Операция сравнения завершена!" & vbNewLine & _
               "Найдено совпадений: " & matchCount & vbNewLine & _
-              "Удалено строк: " & IIf(deleteNonMatching = "ДА", deletedCount, 0) & vbNewLine & _
-              "Режим: " & IIf(partialMatch = "ДА", "частичное совпадение", "полное совпадение") & vbNewLine & _
+              "Удалено строк: " & IIf(deleteNonMatching = Settings.VALUE_YES, deletedCount, 0) & vbNewLine & _
+              "Режим: " & IIf(partialMatch = Settings.VALUE_YES, "частичное совпадение", "полное совпадение") & vbNewLine & _
               "Совпадающие строки выровнены друг напротив друга"
     
     MsgBox message, vbInformation
@@ -298,88 +298,6 @@ ErrorHandler:
     Resume Cleanup
 End Sub
 
-' Функция преобразования буквы столбца в номер
-Function ColumnLetterToNumber(columnRef As String) As Integer
-    Dim columnNum As Integer
-    Dim i As Integer
-    Dim char As String
-    
-    On Error GoTo ErrorHandler
-    
-    ' Убираем пробелы и переводим в верхний регистр
-    columnRef = UCase(Trim(columnRef))
-    
-    ' Если указано число, просто возвращаем его
-    If IsNumeric(columnRef) Then
-        columnNum = CInt(columnRef)
-        ' Проверяем, что номер столбца в допустимом диапазоне
-        If columnNum >= 1 And columnNum <= 16384 Then
-            ColumnLetterToNumber = columnNum
-        Else
-            ColumnLetterToNumber = 0
-        End If
-        Exit Function
-    End If
-    
-    ' Если указаны буквы, преобразуем в число
-    columnNum = 0
-    For i = 1 To Len(columnRef)
-        char = Mid(columnRef, i, 1)
-        ' Проверяем, что символ является буквой
-        If char < "A" Or char > "Z" Then
-            ColumnLetterToNumber = 0
-            Exit Function
-        End If
-        columnNum = columnNum * 26 + (Asc(char) - Asc("A") + 1)
-    Next i
-    
-    ' Проверяем, что номер столбца в допустимом диапазоне
-    If columnNum >= 1 And columnNum <= 16384 Then
-        ColumnLetterToNumber = columnNum
-    Else
-        ColumnLetterToNumber = 0
-    End If
-    
-    Exit Function
-    
-ErrorHandler:
-    ColumnLetterToNumber = 0
-End Function
-
-' Функция для получения имени столбца (для сообщений)
-Function GetColumnName(columnRef As String) As String
-    Dim columnNum As Integer
-    
-    ' Если указаны буквы, возвращаем как есть
-    If Not IsNumeric(columnRef) Then
-        GetColumnName = UCase(Trim(columnRef))
-    Else
-        ' Если указано число, пытаемся преобразовать в буквы
-        columnNum = CInt(columnRef)
-        GetColumnName = GetColumnLetter(columnNum)
-    End If
-End Function
-
-' Функция преобразования номера столбца в буквы
-Function GetColumnLetter(columnNumber As Integer) As String
-    Dim columnLetter As String
-    Dim remainder As Integer
-    
-    If columnNumber < 1 Or columnNumber > 16384 Then
-        GetColumnLetter = CStr(columnNumber)
-        Exit Function
-    End If
-    
-    columnLetter = ""
-    While columnNumber > 0
-        remainder = (columnNumber - 1) Mod 26
-        columnLetter = Chr(65 + remainder) & columnLetter
-        columnNumber = (columnNumber - remainder - 1) \ 26
-    Wend
-    
-    GetColumnLetter = columnLetter
-End Function
-
 ' Функция для показа модального окна с настройками сравнения
 Function ShowCompareSettingsConfirmation(compareCols As String, partialMatch As String, _
                                         deleteNonMatching As String, highlightMatching As String) As Boolean
@@ -393,21 +311,21 @@ Function ShowCompareSettingsConfirmation(compareCols As String, partialMatch As 
     message = message & "- Столбцы сравнения: " & compareCols & vbCrLf
     
     ' Сравнение значений
-    If partialMatch = "ДА" Then
+    If partialMatch = Settings.VALUE_YES Then
         message = message & "- Сравнение значений: частичное" & vbCrLf
     Else
         message = message & "- Сравнение значений: полное" & vbCrLf
     End If
     
     ' Удаление строк если столбцы не совпадают
-    If deleteNonMatching = "ДА" Then
+    If deleteNonMatching = Settings.VALUE_YES Then
         message = message & "- Удалить строки если столбцы не совпадают: да" & vbCrLf
     Else
         message = message & "- Удалить строки если столбцы не совпадают: нет" & vbCrLf
     End If
     
     ' Выделение строк зеленым если столбцы совпадают
-    If highlightMatching = "ДА" Then
+    If highlightMatching = Settings.VALUE_YES Then
         message = message & "- Выделить строку зеленым если столбцы совпадают: да" & vbCrLf
     Else
         message = message & "- Выделить строку зеленым если столбцы совпадают: нет" & vbCrLf
@@ -421,4 +339,3 @@ Function ShowCompareSettingsConfirmation(compareCols As String, partialMatch As 
     ' Возвращаем True если пользователь нажал "Да"
     ShowCompareSettingsConfirmation = (response = vbYes)
 End Function
-

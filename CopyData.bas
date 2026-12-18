@@ -10,19 +10,19 @@ Sub CopyDataBetweenDifferentWorkbooks()
     Dim dict As Object
     
     ' Настройки из листа "Настройки"
-    Set wsSettings = ThisWorkbook.Sheets("Настройки")
+    Set wsSettings = ThisWorkbook.Worksheets(Settings.SHEET_NAME)
     
     ' Получаем настройки из листа "Настройки"
-    sourceFilePath = Trim(wsSettings.Range("B2").value)
-    Dim sourceSheet As String: sourceSheet = Trim(wsSettings.Range("B3").value)
-    Dim sourceColRef As String: sourceColRef = Trim(wsSettings.Range("B4").value)
-    Dim sourceStartRow As Long: sourceStartRow = wsSettings.Range("B5").value
-    Dim sourceCopyCols As String: sourceCopyCols = Trim(wsSettings.Range("B6").value)
+    sourceFilePath = Trim(wsSettings.Range(Settings.COPY_SOURCE_FILE).Value)
+    Dim sourceSheet As String: sourceSheet = Trim(wsSettings.Range(Settings.COPY_SOURCE_SHEET).Value)
+    Dim sourceColRef As String: sourceColRef = UCase(Trim(wsSettings.Range(Settings.COPY_SOURCE_KEY).Value))
+    Dim sourceStartRow As Long: sourceStartRow = wsSettings.Range(Settings.COPY_SOURCE_START_ROW).Value
+    Dim sourceCopyCols As String: sourceCopyCols = Trim(wsSettings.Range(Settings.COPY_SOURCE_COLUMNS).Value)
     
-    Dim targetSheet As String: targetSheet = Trim(wsSettings.Range("B7").value)
-    Dim targetColRef As String: targetColRef = Trim(wsSettings.Range("B8").value)
-    Dim targetStartRow As Long: targetStartRow = wsSettings.Range("B9").value
-    Dim targetCopyCols As String: targetCopyCols = Trim(wsSettings.Range("B10").value)
+    Dim targetSheet As String: targetSheet = Trim(wsSettings.Range(Settings.COPY_TARGET_SHEET).Value)
+    Dim targetColRef As String: targetColRef = UCase(Trim(wsSettings.Range(Settings.COPY_TARGET_KEY).Value))
+    Dim targetStartRow As Long: targetStartRow = wsSettings.Range(Settings.COPY_TARGET_START_ROW).Value
+    Dim targetCopyCols As String: targetCopyCols = Trim(wsSettings.Range(Settings.COPY_TARGET_COLUMNS).Value)
     
     ' Преобразуем столбцы сравнения из букв в числа
     sourceCol = ColumnLetterToNumber(sourceColRef)
@@ -271,120 +271,6 @@ ErrorHandler:
     Resume Cleanup
 End Sub
 
-' Функция преобразования буквы столбца в номер
-Function ColumnLetterToNumber(columnRef As String) As Integer
-    Dim columnNum As Integer
-    Dim i As Integer
-    Dim char As String
-    
-    On Error GoTo ErrorHandler
-    
-    ' Убираем пробелы и переводим в верхний регистр
-    columnRef = UCase(Trim(columnRef))
-    
-    ' Если указано число, просто возвращаем его
-    If IsNumeric(columnRef) Then
-        columnNum = CInt(columnRef)
-        ' Проверяем, что номер столбца в допустимом диапазоне
-        If columnNum >= 1 And columnNum <= 16384 Then
-            ColumnLetterToNumber = columnNum
-        Else
-            ColumnLetterToNumber = 0
-        End If
-        Exit Function
-    End If
-    
-    ' Если указаны буквы, преобразуем в число
-    columnNum = 0
-    For i = 1 To Len(columnRef)
-        char = Mid(columnRef, i, 1)
-        ' Проверяем, что символ является буквой
-        If char < "A" Or char > "Z" Then
-            ColumnLetterToNumber = 0
-            Exit Function
-        End If
-        columnNum = columnNum * 26 + (Asc(char) - Asc("A") + 1)
-    Next i
-    
-    ' Проверяем, что номер столбца в допустимом диапазоне
-    If columnNum >= 1 And columnNum <= 16384 Then
-        ColumnLetterToNumber = columnNum
-    Else
-        ColumnLetterToNumber = 0
-    End If
-    
-    Exit Function
-    
-ErrorHandler:
-    ColumnLetterToNumber = 0
-End Function
-
-' Функция для получения имени столбца (для сообщений)
-Function GetColumnName(columnRef As String) As String
-    Dim columnNum As Integer
-    
-    ' Если указаны буквы, возвращаем как есть
-    If Not IsNumeric(columnRef) Then
-        GetColumnName = UCase(Trim(columnRef))
-    Else
-        ' Если указано число, пытаемся преобразовать в буквы
-        columnNum = CInt(columnRef)
-        GetColumnName = GetColumnLetter(columnNum)
-    End If
-End Function
-
-' Функция преобразования номера столбца в буквы
-Function GetColumnLetter(columnNumber As Integer) As String
-    Dim columnLetter As String
-    Dim remainder As Integer
-    
-    If columnNumber < 1 Or columnNumber > 16384 Then
-        GetColumnLetter = CStr(columnNumber)
-        Exit Function
-    End If
-    
-    columnLetter = ""
-    While columnNumber > 0
-        remainder = (columnNumber - 1) Mod 26
-        columnLetter = Chr(65 + remainder) & columnLetter
-        columnNumber = (columnNumber - remainder - 1) \ 26
-    Wend
-    
-    GetColumnLetter = columnLetter
-End Function
-
-' Функция проверки доступности файла
-Function IsFileAvailable(filePath As String) As Boolean
-    Dim fileNumber As Integer
-    Dim errorDescription As String
-    
-    On Error Resume Next
-    fileNumber = FreeFile()
-    
-    ' Пытаемся открыть файл с эксклюзивной блокировкой
-    Open filePath For Input Lock Read As #fileNumber
-    If Err.Number = 0 Then
-        Close fileNumber
-        IsFileAvailable = True
-    Else
-        ' Анализируем тип ошибки
-        Select Case Err.Number
-            Case 70 ' Permission denied
-                errorDescription = "Файл открыт другим пользователем или программой"
-            Case 75 ' Path/file access error
-                errorDescription = "Ошибка доступа к файлу"
-            Case 76 ' Path not found
-                errorDescription = "Путь не найден"
-            Case Else
-                errorDescription = "Ошибка " & Err.Number & ": " & Err.Description
-        End Select
-        
-        Debug.Print "Файл недоступен: " & errorDescription
-        IsFileAvailable = False
-    End If
-    On Error GoTo 0
-End Function
-
 ' Функция для показа модального окна с настройками сравнения и копирования
 Function ShowCopyCompareSettingsConfirmation(sourceFilePath As String, sourceSheet As String, _
                                             sourceColRef As String, sourceCopyCols As String, _
@@ -478,17 +364,6 @@ End Function
 ' | А001 | Иванов | 1000   | < Данные из строки 1 исходного
 ' | А002 | Петров | 2000   | < Данные из строки 2 исходного
 ' | А003 | Козлов | 4000   | < Данные из строки 4 исходного
-'
-' НАСТРОЙКИ В ЛИСТЕ "Настройки":
-' B2  - Путь к исходному файлу
-' B3  - Лист в исходном файле
-' B4  - Столбец сравнения в исходном (например: "A")
-' B5  - Начальная строка данных в исходном
-' B6  - Столбцы для копирования из исходного (например: "B,C")
-' B7  - Лист в целевом файле
-' B8  - Столбец сравнения в целевом (например: "A")
-' B9  - Начальная строка данных в целевом
-' B10 - Столбцы для вставки в целевой (например: "B,C")
 '
 ' ОСОБЕННОСТИ:
 ' - Исходный файл открывается в режиме ТОЛЬКО ДЛЯ ЧТЕНИЯ

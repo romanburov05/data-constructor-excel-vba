@@ -1,54 +1,28 @@
 Attribute VB_Name = "AnalyzeData"
+Option Explicit
+
 ' МАКРОС АНАЛИЗА И ФОРМАТИРОВАНИЯ ДАННЫХ
 Sub AnalyzeDataInCurrentFile()
     Dim wsData As Worksheet, wsSettings As Worksheet
-    Dim lastRow As Long
-    Dim deleteCol As Variant, mergeCol As Variant, splitCol As Variant
-    Dim splitCount As Long, deleteCount As Long, mergeCount As Long
-    
-    ' Настройки из листа "Настройки"
-    Set wsSettings = ThisWorkbook.Sheets("Настройки")
-    
-    ' Получаем настройки анализа данных
-    deleteCol = wsSettings.Range("B24").value
-    mergeCol = wsSettings.Range("B25").value
-    splitCol = wsSettings.Range("B26").value
-    
-    ' Преобразуем "нет" в Empty
-    If LCase(Trim(deleteCol)) = "нет" Then deleteCol = Empty
-    If LCase(Trim(mergeCol)) = "нет" Then mergeCol = Empty
-    If LCase(Trim(splitCol)) = "нет" Then splitCol = Empty
-    
-    ' Преобразуем буквенные обозначения столбцов в числовые
-    If Not IsEmpty(deleteCol) Then deleteCol = ColumnLetterToNumber(CStr(deleteCol))
-    If Not IsEmpty(mergeCol) Then mergeCol = ColumnLetterToNumber(CStr(mergeCol))
-    If Not IsEmpty(splitCol) Then splitCol = ColumnLetterToNumber(CStr(splitCol))
-    
-    ' Проверяем корректность столбцов
-    If Not IsEmpty(deleteCol) And deleteCol = 0 Then
-        MsgBox "Ошибка: Неверно указан столбец для удаления пустых строк", vbExclamation
+    Dim lastRow As Long, lastCleanRow As Long
+    Dim deleteCol As Integer, mergeCol As Integer, splitCol As Integer, cleanCol As Integer
+    Dim splitCount As Long, deleteCount As Long, mergeCount As Long, cleanCount As Long
+
+    Set wsSettings = ThisWorkbook.Worksheets(Settings.SHEET_NAME)
+    If Not TypeOf ActiveSheet Is Worksheet Then Exit Sub
+    Set wsData = ActiveSheet
+    If wsData Is wsSettings Then
+        MsgBox "Перед запуском анализа откройте лист с данными.", vbExclamation
         Exit Sub
     End If
-    
-    If Not IsEmpty(mergeCol) And mergeCol = 0 Then
-        MsgBox "Ошибка: Неверно указан столбец для объединения дубликатов", vbExclamation
-        Exit Sub
-    End If
-    
-    If Not IsEmpty(splitCol) And splitCol = 0 Then
-        MsgBox "Ошибка: Неверно указан столбец для разбивки содержимого", vbExclamation
-        Exit Sub
-    End If
-    
-    ' ПОКАЗЫВАЕМ МОДАЛЬНОЕ ОКНО ПОДТВЕРЖДЕНИЯ С НАСТРОЙКАМИ
-    Dim originalSplitCol As String: originalSplitCol = Trim(wsSettings.Range("B26").value)
-    Dim originalDeleteCol As String: originalDeleteCol = Trim(wsSettings.Range("B24").value)
-    Dim originalMergeCol As String: originalMergeCol = Trim(wsSettings.Range("B25").value)
-    
-    If Not ShowSettingsConfirmation(originalSplitCol, originalDeleteCol, originalMergeCol, splitCol, deleteCol, mergeCol) Then
-    Exit Sub
-    End If
-    
+
+    If Not ReadAnalysisColumn(wsSettings.Range(Settings.ANALYZE_DELETE_COLUMN), deleteCol) Then Exit Sub
+    If Not ReadAnalysisColumn(wsSettings.Range(Settings.ANALYZE_MERGE_COLUMN), mergeCol) Then Exit Sub
+    If Not ReadAnalysisColumn(wsSettings.Range(Settings.ANALYZE_SPLIT_COLUMN), splitCol) Then Exit Sub
+    If Not ReadAnalysisColumn(wsSettings.Range(Settings.ANALYZE_CLEAN_COLUMN), cleanCol) Then Exit Sub
+
+    If Not ShowSettingsConfirmation(cleanCol, splitCol, deleteCol, mergeCol) Then Exit Sub
+
     ' ОТКЛЮЧАЕМ РЕСУРСОЕМКИЕ ФУНКЦИИ EXCEL
     Application.ScreenUpdating = False
     Application.Calculation = xlCalculationManual
@@ -58,32 +32,29 @@ Sub AnalyzeDataInCurrentFile()
     ' Устанавливаем обработку ошибок
     On Error GoTo ErrorHandler
     
-    ' Определяем лист с данными (предполагаем, что это активный лист)
-    Set wsData = ActiveSheet
-    
-    ' Находим последнюю строку с данными
-    lastRow = wsData.Cells(wsData.Rows.count, 1).End(xlUp).Row
-    
-    ' Инициализируем счетчики
-    splitCount = 0
-    deleteCount = 0
-    mergeCount = 0
-    
-    ' Применяем действия в правильном порядке
-    If Not IsEmpty(splitCol) Then
+    ' Границу операций со строками по-прежнему определяет столбец A.
+    lastRow = wsData.Cells(wsData.Rows.Count, 1).End(xlUp).Row
+
+    ' Убираем примечания до разбивки, чтобы номера внутри скобок не создавали новые строки.
+    If cleanCol > 0 Then
+        lastCleanRow = wsData.Cells(wsData.Rows.Count, cleanCol).End(xlUp).Row
+        cleanCount = CleanParentheses(wsData, cleanCol, lastCleanRow)
+    End If
+
+    If splitCol > 0 Then
         splitCount = SplitCellContent(wsData, splitCol, lastRow)
-        lastRow = wsData.Cells(wsData.Rows.count, 1).End(xlUp).Row
+        lastRow = lastRow + splitCount
     End If
-    
-    If Not IsEmpty(deleteCol) Then
+
+    If deleteCol > 0 Then
         deleteCount = DeleteEmptyRows(wsData, deleteCol, lastRow)
-        lastRow = wsData.Cells(wsData.Rows.count, 1).End(xlUp).Row
+        lastRow = lastRow - deleteCount
     End If
-    
-    If Not IsEmpty(mergeCol) Then
+
+    If mergeCol > 0 Then
         mergeCount = MergeDuplicateRows(wsData, mergeCol, lastRow)
     End If
-    
+
     ' ВЫЗОВ ФУНКЦИИ ФОРМАТИРОВАНИЯ
     ApplyStandardFormatting wsData, lastRow
     
@@ -91,6 +62,10 @@ Sub AnalyzeDataInCurrentFile()
     Dim finalMessage As String
     finalMessage = "Анализ данных завершен успешно!" & vbCrLf & vbCrLf
     
+    If cleanCol > 0 Then
+        finalMessage = finalMessage & "Ячеек очищено от скобок и их содержимого: " & cleanCount & vbCrLf
+    End If
+
     If splitCount > 0 Then
         finalMessage = finalMessage & "Разбито содержимое ячеек на отдельные строки: " & splitCount & vbCrLf
     End If
@@ -106,7 +81,7 @@ Sub AnalyzeDataInCurrentFile()
     ' ИНФОРМАЦИЯ О ФОРМАТИРОВАНИИ
     finalMessage = finalMessage & "Применено стандартное форматирование ко всем данным" & vbCrLf
     
-    If splitCount = 0 And deleteCount = 0 And mergeCount = 0 Then
+    If cleanCount = 0 And splitCount = 0 And deleteCount = 0 And mergeCount = 0 Then
         finalMessage = finalMessage & "Изменений не обнаружено."
     End If
     
@@ -131,131 +106,104 @@ ErrorHandler:
     Resume Cleanup
 End Sub
 
-' Функция преобразования буквы столбца в номер
-Function ColumnLetterToNumber(columnRef As String) As Integer
-    Dim columnNum As Integer
-    Dim i As Integer
-    Dim char As String
-    
-    On Error GoTo ErrorHandler
-    
-    ' Убираем пробелы и переводим в верхний регистр
-    columnRef = UCase(Trim(columnRef))
-    
-    ' Если указано "нет", возвращаем 0
-    If LCase(columnRef) = "нет" Then
-        ColumnLetterToNumber = 0
-        Exit Function
-    End If
-    
-    ' Если указано число, просто возвращаем его
-    If IsNumeric(columnRef) Then
-        columnNum = CInt(columnRef)
-        ' Проверяем, что номер столбца в допустимом диапазоне
-        If columnNum >= 1 And columnNum <= 16384 Then
-            ColumnLetterToNumber = columnNum
-        Else
-            ColumnLetterToNumber = 0
-        End If
-        Exit Function
-    End If
-    
-    ' Если указаны буквы, преобразуем в число
-    columnNum = 0
-    For i = 1 To Len(columnRef)
-        char = Mid(columnRef, i, 1)
-        ' Проверяем, что символ является буквой
-        If char < "A" Or char > "Z" Then
-            ColumnLetterToNumber = 0
+' Пустая настройка и "Нет" отключают операцию. Неверный адрес останавливает весь анализ.
+Private Function ReadAnalysisColumn(ByVal settingCell As Range, ByRef columnNumber As Integer) As Boolean
+    Dim columnRef As String
+    columnRef = Trim$(CStr(settingCell.Value2))
+
+    If columnRef = "" Or UCase$(columnRef) = Settings.VALUE_NO Then
+        columnNumber = 0
+    Else
+        columnNumber = ColumnLetterToNumber(columnRef)
+        If columnNumber = 0 Then
+            MsgBox "В ячейке " & settingCell.Address(False, False) & _
+                   " укажите номер столбца, его обозначение латинскими буквами или «Нет».", vbExclamation
             Exit Function
         End If
-        columnNum = columnNum * 26 + (Asc(char) - Asc("A") + 1)
-    Next i
-    
-    ' Проверяем, что номер столбца в допустимом диапазоне
-    If columnNum >= 1 And columnNum <= 16384 Then
-        ColumnLetterToNumber = columnNum
+    End If
+    ReadAnalysisColumn = True
+End Function
+
+Private Function ColumnCaption(ByVal columnNumber As Integer) As String
+    If columnNumber = 0 Then
+        ColumnCaption = "Нет"
     Else
-        ColumnLetterToNumber = 0
-    End If
-    
-    Exit Function
-    
-ErrorHandler:
-    ColumnLetterToNumber = 0
-End Function
-
-' Функция для получения имени столбца (для сообщений)
-Function GetColumnName(columnRef As String) As String
-    Dim columnNum As Integer
-    
-    ' Если указаны буквы, возвращаем как есть
-    If Not IsNumeric(columnRef) Then
-        GetColumnName = UCase(Trim(columnRef))
-    Else
-        ' Если указано число, пытаемся преобразовать в буквы
-        columnNum = CInt(columnRef)
-        GetColumnName = GetColumnLetter(columnNum)
+        ColumnCaption = GetColumnLetter(columnNumber) & " (" & columnNumber & ")"
     End If
 End Function
 
-' Функция преобразования номера столбца в буквы
-Function GetColumnLetter(columnNumber As Integer) As String
-    Dim columnLetter As String
-    Dim remainder As Integer
-    
-    If columnNumber < 1 Or columnNumber > 16384 Then
-        GetColumnLetter = CStr(columnNumber)
-        Exit Function
-    End If
-    
-    columnLetter = ""
-    While columnNumber > 0
-        remainder = (columnNumber - 1) Mod 26
-        columnLetter = Chr(65 + remainder) & columnLetter
-        columnNumber = (columnNumber - remainder - 1) \ 26
-    Wend
-    
-    GetColumnLetter = columnLetter
-End Function
-
-' Функция для показа модального окна с настройками
-Function ShowSettingsConfirmation(originalSplitCol As String, originalDeleteCol As String, originalMergeCol As String, _
-                                 splitCol As Variant, deleteCol As Variant, mergeCol As Variant) As Boolean
+Private Function ShowSettingsConfirmation(ByVal cleanCol As Integer, ByVal splitCol As Integer, _
+                                          ByVal deleteCol As Integer, ByVal mergeCol As Integer) As Boolean
     Dim message As String
-    Dim response As VbMsgBoxResult
-    
-    ' Формируем сообщение с текущими настройками
-    message = "Проверьте настройки анализа данных:" & vbCrLf & vbCrLf
-    
-    ' Разбивка содержимого ячеек
-    If Not IsEmpty(splitCol) Then
-        message = message & "- Разбить содержимое ячеек на отдельные строки: " & originalSplitCol & vbCrLf
-    Else
-        message = message & "- Разбить содержимое ячеек на отдельные строки: нет" & vbCrLf
-    End If
-    
-    ' Удаление пустых строк
-    If Not IsEmpty(deleteCol) Then
-        message = message & "- Удалить строки с пустыми значениями в ячейках: " & originalDeleteCol & vbCrLf
-    Else
-        message = message & "- Удалить строки с пустыми значениями в ячейках: нет" & vbCrLf
-    End If
-    
-    ' Объединение дублирующихся строк
-    If Not IsEmpty(mergeCol) Then
-        message = message & "- Объединить строки с дублирующими значениями: " & originalMergeCol & vbCrLf
-    Else
-        message = message & "- Объединить строки с дублирующими значениями: нет" & vbCrLf
-    End If
-    
-    message = message & vbCrLf & "Запустить анализ с указанными настройками?"
-    
-    ' Показываем модальное окно с кнопками Да/Нет
-    response = MsgBox(message, vbQuestion + vbYesNo + vbDefaultButton1, "Подтверждение настроек анализа")
-    
-    ' Возвращаем True если пользователь нажал "Да"
-    ShowSettingsConfirmation = (response = vbYes)
+    message = "Проверьте настройки анализа данных:" & vbCrLf & vbCrLf & _
+              "- Удалить скобки и их содержимое: " & ColumnCaption(cleanCol) & vbCrLf & _
+              "- Разбить содержимое ячеек на отдельные строки: " & ColumnCaption(splitCol) & vbCrLf & _
+              "- Удалить строки с пустыми значениями: " & ColumnCaption(deleteCol) & vbCrLf & _
+              "- Объединить строки с дублирующими значениями: " & ColumnCaption(mergeCol) & vbCrLf & _
+              vbCrLf & "Запустить анализ с указанными настройками?"
+
+    ShowSettingsConfirmation = (MsgBox(message, vbQuestion + vbYesNo, "Подтверждение настроек анализа") = vbYes)
+End Function
+
+Private Function CleanParentheses(ByVal ws As Worksheet, ByVal col As Integer, ByVal lastRow As Long) As Long
+    Dim values As Variant, rowIndex As Long
+    Dim original As String, cleaned As String
+    Dim cell As Range
+
+    If lastRow < 2 Then Exit Function
+    ' Читаем вместе с заголовком, чтобы даже для одной записи получить двумерный массив.
+    values = ws.Range(ws.Cells(1, col), ws.Cells(lastRow, col)).Value2
+    For rowIndex = 2 To lastRow
+        If VarType(values(rowIndex, 1)) = vbString Then
+            original = values(rowIndex, 1)
+            cleaned = RemoveParenthesizedText(original)
+            If cleaned <> original Then
+                Set cell = ws.Cells(rowIndex, col)
+                If Not cell.HasFormula Then
+                    If Len(cleaned) = 0 Then
+                        cell.ClearContents
+                    Else
+                        ' Сохраняем текст, в том числе ведущие нули и знак равенства.
+                        cell.Value2 = "'" & cleaned
+                    End If
+                    CleanParentheses = CleanParentheses + 1
+                End If
+            End If
+        End If
+    Next rowIndex
+End Function
+
+' Копируем текст вне полных пар скобок. Незакрытую группу оставляем целиком.
+Private Function RemoveParenthesizedText(ByVal text As String) As String
+    Dim i As Long, depth As Long, groupStart As Long, copyFrom As Long
+    Dim result As String
+
+    RemoveParenthesizedText = text
+    If InStr(text, "(") = 0 Then Exit Function
+
+    copyFrom = 1
+    For i = 1 To Len(text)
+        Select Case Mid$(text, i, 1)
+            Case "("
+                If depth = 0 Then groupStart = i
+                depth = depth + 1
+            Case ")"
+                If depth > 0 Then
+                    depth = depth - 1
+                    If depth = 0 Then
+                        result = result & Mid$(text, copyFrom, groupStart - copyFrom)
+                        copyFrom = i + 1
+                    End If
+                End If
+        End Select
+    Next i
+
+    If copyFrom = 1 Then Exit Function
+    result = Trim$(result & Mid$(text, copyFrom))
+    Do While InStr(result, "  ") > 0
+        result = Replace(result, "  ", " ")
+    Loop
+    RemoveParenthesizedText = result
 End Function
 
 ' Функция для проверки, содержит ли строка несколько децимальных номеров
@@ -265,12 +213,7 @@ Function ContainsMultipleDecimals(text As String, regEx As Object) As Boolean
     
     ' Используем переданный объект или создаем временный
     If regEx Is Nothing Then
-        Set localRegEx = CreateObject("VBScript.RegExp")
-        With localRegEx
-            .Global = True
-            .IgnoreCase = True
-            .pattern = "[А-Яа-яA-Za-z0-9]+\.[0-9]+\.[0-9]+(-[0-9]{1,3})?"
-        End With
+        Set localRegEx = CreateRegExp(Settings.SPLIT_NUMBER_PATTERN, True)
         Set matches = localRegEx.Execute(ProcessLineBreaks(text))
         Set localRegEx = Nothing ' ВАЖНО: очищаем временный объект
     Else
@@ -296,12 +239,7 @@ Function SplitMultipleDecimals(text As String, regEx As Object) As String()
     
     ' Проверяем, передан ли объект regEx
     If regEx Is Nothing Then
-        Set regEx = CreateObject("VBScript.RegExp")
-        With regEx
-            .Global = True
-            .IgnoreCase = True
-            .pattern = "[А-Яа-яA-Za-z0-9]+\.[0-9]+\.[0-9]+(-[0-9]{1,3})?"
-        End With
+        Set regEx = CreateRegExp(Settings.SPLIT_NUMBER_PATTERN, True)
     End If
     
     ' Выполняем поиск
@@ -352,7 +290,7 @@ Function SplitMultipleDecimals(text As String, regEx As Object) As String()
 End Function
 
 ' Функция для разбивки содержимого ячеек на отдельные строки
-Function SplitCellContent(ws As Worksheet, col As Variant, lastRow As Long) As Long
+Function SplitCellContent(ws As Worksheet, ByVal col As Integer, lastRow As Long) As Long
     Dim i As Long, j As Long, k As Long
     Dim cellValue As String
     Dim lines() As String
@@ -363,12 +301,7 @@ Function SplitCellContent(ws As Worksheet, col As Variant, lastRow As Long) As L
     Dim regEx As Object
     
     ' СОЗДАЕМ REGEX ОДИН РАЗ И КЭШИРУЕМ
-    Set regEx = CreateObject("VBScript.RegExp")
-    With regEx
-        .Global = True
-        .IgnoreCase = True
-        .pattern = "[А-Яа-яA-Za-z0-9]+\.[0-9]+\.[0-9]+(-[0-9]{1,3})?"
-    End With
+    Set regEx = CreateRegExp(Settings.SPLIT_NUMBER_PATTERN, True)
     
     splitCount = 0
     lastCol = ws.Cells(1, ws.Columns.count).End(xlToLeft).column
@@ -452,7 +385,7 @@ Function ProcessLineBreaks(text As String) As String
 End Function
 
 ' Функция для удаления строк с пустыми значениями (оптимизированная)
-Function DeleteEmptyRows(ws As Worksheet, col As Variant, lastRow As Long) As Long
+Function DeleteEmptyRows(ws As Worksheet, ByVal col As Integer, lastRow As Long) As Long
     Dim i As Long
     Dim rngToDelete As Range
     Dim cellValue As String
@@ -483,7 +416,7 @@ Function DeleteEmptyRows(ws As Worksheet, col As Variant, lastRow As Long) As Lo
 End Function
 
 ' Функция для объединения строк с дублями (оптимизированная)
-Function MergeDuplicateRows(ws As Worksheet, col As Variant, lastRow As Long) As Long
+Function MergeDuplicateRows(ws As Worksheet, ByVal col As Integer, lastRow As Long) As Long
     Dim dict As Object
     Dim i As Long, j As Long
     Dim key As String
@@ -541,34 +474,3 @@ Function MergeDuplicateRows(ws As Worksheet, col As Variant, lastRow As Long) As
     
     MergeDuplicateRows = mergeCount
 End Function
-
-' Функция для применения стандартного форматирования к строкам данных (со 2-й и ниже)
-Sub ApplyStandardFormatting(ws As Worksheet, lastRow As Long)
-    Dim dataRange As Range
-    
-    ' Проверяем, есть ли данные для форматирования
-    If lastRow < 2 Then Exit Sub
-    
-    ' Определяем диапазон: все столбцы, строки со 2-й до lastRow
-    Set dataRange = ws.Range(ws.Cells(2, 1), ws.Cells(lastRow, ws.Columns.count))
-    
-    ' Сбрасываем всё форматирование (шрифты, заливки, границы и т.п.)
-    dataRange.ClearFormats
-    
-    ' Применяем стандартное форматирование
-    With dataRange
-        .Font.Name = "Arial"           ' Шрифт
-        .Font.Size = 10                ' Размер шрифта
-        .HorizontalAlignment = xlLeft  ' Выравнивание по левому краю
-        .VerticalAlignment = xlCenter  ' Выравнивание по центру по вертикали
-        .WrapText = False              ' Перенос текста отключён
-        .Borders.LineStyle = xlNone    ' Нет границ
-        .Interior.Color = xlNone       ' Нет заливки
-        .RowHeight = 15
-    End With
-    
-    ' Можно добавить другие параметры по желанию:
-    ' .Columns.AutoFit                 ' Автоподбор ширины столбцов
-    ' .Rows.AutoFit                    ' Автоподбор высоты строк
-End Sub
-

@@ -11,18 +11,18 @@ Sub InsertDataFromMultipleFiles()
     Dim targetStartRowsDynamic() As Long ' ДИНАМИЧЕСКИЕ СТРОКИ ДЛЯ ВСТАВКИ
     
     ' Настройки из листа "Настройки"
-    Set wsSettings = ThisWorkbook.Sheets("Настройки")
+    Set wsSettings = ThisWorkbook.Worksheets(Settings.SHEET_NAME)
     
     ' Получаем настройки из указанных строк
-    sourceFolderPath = Trim(wsSettings.Range("B43").value)
-    Dim sourceSheet As String: sourceSheet = Trim(wsSettings.Range("B44").value)
-    Dim sourceCopyCols As String: sourceCopyCols = Trim(wsSettings.Range("B45").value)
-    Dim sourceCopyRows As String: sourceCopyRows = Trim(wsSettings.Range("B46").value)
-    Dim sourceStartRows As String: sourceStartRows = Trim(wsSettings.Range("B47").value)
+    sourceFolderPath = Trim(wsSettings.Range(Settings.FILES_SOURCE_FOLDER).Value)
+    Dim sourceSheet As String: sourceSheet = Trim(wsSettings.Range(Settings.FILES_SOURCE_SHEET).Value)
+    Dim sourceCopyCols As String: sourceCopyCols = Trim(wsSettings.Range(Settings.FILES_SOURCE_COLUMNS).Value)
+    Dim sourceCopyRows As String: sourceCopyRows = Trim(wsSettings.Range(Settings.FILES_COPY_ROWS).Value)
+    Dim sourceStartRows As String: sourceStartRows = Trim(wsSettings.Range(Settings.FILES_SOURCE_START_ROWS).Value)
     
-    Dim targetSheet As String: targetSheet = Trim(wsSettings.Range("B48").value)
-    Dim targetPasteCols As String: targetPasteCols = Trim(wsSettings.Range("B49").value)
-    Dim targetStartRows As String: targetStartRows = Trim(wsSettings.Range("B50").value)
+    Dim targetSheet As String: targetSheet = Trim(wsSettings.Range(Settings.FILES_TARGET_SHEET).Value)
+    Dim targetPasteCols As String: targetPasteCols = Trim(wsSettings.Range(Settings.FILES_TARGET_COLUMNS).Value)
+    Dim targetStartRows As String: targetStartRows = Trim(wsSettings.Range(Settings.FILES_TARGET_START_ROWS).Value)
     
     ' ПРОВЕРЯЕМ ОБЯЗАТЕЛЬНЫЕ ПАРАМЕТРЫ
     If sourceFolderPath = "" Then
@@ -262,7 +262,7 @@ Function ProcessSingleFileOptimized(filePath As String, sourceSheet As String, s
     sourceColsArray = Split(sourceCopyCols, ",")
     
     ' Обрабатываем строки для копирования
-    If LCase(Trim(sourceCopyRows)) = "все" Then
+    If LCase(Trim(sourceCopyRows)) = Settings.ALL_ROWS Then
         sourceStartRowsArray = Split(sourceStartRows, ",")
     Else
         sourceRowsArray = Split(sourceCopyRows, ",")
@@ -328,14 +328,14 @@ Function ProcessSingleColumn(wsSource As Worksheet, wsTarget As Worksheet, _
     End If
     
     ' Определяем строку источника
-    If LCase(Trim(sourceCopyRows)) = "все" Then
+    If LCase(Trim(sourceCopyRows)) = Settings.ALL_ROWS Then
         sourceRowNum = CLng(Trim(sourceStartRowsArray(columnIndex)))
     Else
         sourceRowNum = CLng(Trim(sourceRowsArray(columnIndex)))
     End If
     
     ' Обрабатываем данные в зависимости от режима
-    If LCase(Trim(sourceCopyRows)) = "все" Then
+    If LCase(Trim(sourceCopyRows)) = Settings.ALL_ROWS Then
         ' РЕЖИМ "ВСЕ" - копируем все данные
         lastSourceRow = wsSource.Cells(wsSource.Rows.count, sourceColNum).End(xlUp).Row
         
@@ -483,116 +483,3 @@ Sub ClearMemory()
     Set objData = Nothing
     On Error GoTo 0
 End Sub
-
-' ФУНКЦИЯ ПРЕОБРАЗОВАНИЯ БУКВЕННОГО ОБОЗНАЧЕНИЯ СТОЛБЦА В ЧИСЛОВОЙ НОМЕР
-Function ColumnLetterToNumber(columnRef As String) As Integer
-    Dim columnNum As Integer
-    Dim i As Integer
-    Dim char As String
-    
-    On Error GoTo ErrorHandler
-    
-    columnRef = UCase(Trim(columnRef))
-    
-    If IsNumeric(columnRef) Then
-        columnNum = CInt(columnRef)
-        If columnNum >= 1 And columnNum <= 16384 Then
-            ColumnLetterToNumber = columnNum
-        Else
-            ColumnLetterToNumber = 0
-        End If
-        Exit Function
-    End If
-    
-    columnNum = 0
-    For i = 1 To Len(columnRef)
-        char = Mid(columnRef, i, 1)
-        ' Проверяем что символ является буквой A-Z
-        If char < "A" Or char > "Z" Then
-            ColumnLetterToNumber = 0
-            Exit Function
-        End If
-        columnNum = columnNum * 26 + (Asc(char) - Asc("A") + 1)
-    Next i
-    
-    If columnNum >= 1 And columnNum <= 16384 Then
-        ColumnLetterToNumber = columnNum
-    Else
-        ColumnLetterToNumber = 0
-    End If
-    
-    Exit Function
-    
-ErrorHandler:
-    ' В СЛУЧАЕ ОШИБКИ ВОЗВРАЩАЕМ 0
-    ColumnLetterToNumber = 0
-End Function
-
-' ФУНКЦИЯ НОРМАЛИЗАЦИИ ИМЕНИ СТОЛБЦА
-Function GetColumnName(columnRef As String) As String
-    Dim columnNum As Integer
-    
-    If Not IsNumeric(columnRef) Then
-        GetColumnName = UCase(Trim(columnRef))
-    Else
-        columnNum = CInt(columnRef)
-        GetColumnName = GetColumnLetter(columnNum)
-    End If
-End Function
-
-' ФУНКЦИЯ ПРЕОБРАЗОВАНИЯ ЧИСЛОВОГО НОМЕРА СТОЛБЦА В БУКВЕННОЕ ОБОЗНАЧЕНИЕ
-Function GetColumnLetter(columnNumber As Integer) As String
-    Dim columnLetter As String
-    Dim remainder As Integer
-    
-    If columnNumber < 1 Or columnNumber > 16384 Then
-        GetColumnLetter = CStr(columnNumber)
-        Exit Function
-    End If
-    
-    ' АЛГОРИТМ ПРЕОБРАЗОВАНИЯ ЧИСЛА В БУКВЕННОЕ ПРЕДСТАВЛЕНИЕ
-    columnLetter = ""
-    While columnNumber > 0
-        remainder = (columnNumber - 1) Mod 26
-        
-        columnLetter = Chr(65 + remainder) & columnLetter
-        
-        columnNumber = (columnNumber - remainder - 1) \ 26
-    Wend
-    
-    GetColumnLetter = columnLetter
-End Function
-
-' ФУНКЦИЯ ПРОВЕРКИ ДОСТУПНОСТИ ФАЙЛА
-Function IsFileAvailable(filePath As String) As Boolean
-    Dim fileNumber As Integer
-    Dim errorDescription As String
-    
-    On Error Resume Next
-    fileNumber = FreeFile()  
-    
-    Open filePath For Input Lock Read As #fileNumber
-    
-    If Err.Number = 0 Then
-        Close fileNumber
-        IsFileAvailable = True
-    Else
-        ' ФАЙЛ НЕ ДОСТУПЕН - АНАЛИЗИРУЕМ ПРИЧИНУ
-        Select Case Err.Number
-            Case 70
-                errorDescription = "Файл открыт другим пользователем или программой"
-            Case 75
-                errorDescription = "Ошибка доступа к файлу"
-            Case 76
-                errorDescription = "Путь не найден"
-            Case Else
-                errorDescription = "Ошибка " & Err.Number & ": " & Err.Description
-        End Select
-        
-        Debug.Print "Файл недоступен: " & errorDescription
-        IsFileAvailable = False
-    End If
-    
-    ' ВОССТАНАВЛИВАЕМ СТАНДАРТНУЮ ОБРАБОТКУ ОШИБОК
-    On Error GoTo 0
-End Function
