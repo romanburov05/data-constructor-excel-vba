@@ -55,15 +55,10 @@ Sub NamesAndNumbersParse()
     
     destRow = 1
     
-    ' СОЗДАЕМ ОБЪЕКТ РЕГУЛЯРНОГО ВЫРАЖЕНИЯ
-    Set regEx = CreateObject("VBScript.RegExp")
-    With regEx
-        .pattern = "([A-ZА-Я]{4})\.(\d+)\.([^-\s]+)(?:-(\d+))?"
-        .ignoreCase = False
-        .Global = False
-        .MultiLine = False
-    End With
-    
+    ' Для разбора каждой строки нужен только первый найденный номер.
+    Set regEx = CreateRegExp(Settings.PARSED_NUMBER_PATTERN)
+    regEx.Global = False
+
     ' ВЫВОД ПРОГРЕССА В СТАТУС БАР
     Application.StatusBar = "Начинаем обработку " & totalRows & " строк..."
     
@@ -138,8 +133,7 @@ Sub NamesAndNumbersParse()
         GoTo CleanUp
     End If
     
-    ' ПРИМЕНЯЕМ ФОРМАТИРОВАНИЕ КО ВСЕМУ ЛИСТУ (кроме заливки)
-    ApplyStandardFormatting ws, lastRow
+    CommonFunctions.ApplyStandardFormatting ws, lastRow, setColumnWidth:=True, resetFont:=True
     
     ' Очищаем область вывода (столбцы B-F начиная со 2 строки) - только содержимое
     ws.Range("B2:F" & ws.Rows.count).ClearContents
@@ -233,48 +227,3 @@ ErrorHandler:
            "Строка: " & i, vbCritical
     Resume CleanUp
 End Sub
-
-' Функция для применения стандартного форматирования к строкам данных (со 2-й и ниже)
-Sub ApplyStandardFormatting(ws As Worksheet, lastRow As Long)
-    Dim dataRange As Range
-    
-    ' Проверяем, есть ли данные для форматирования
-    If lastRow < 2 Then Exit Sub
-    
-    ' Определяем диапазон: все столбцы, строки со 2-й до lastRow
-    Set dataRange = ws.Range(ws.Cells(2, 1), ws.Cells(lastRow, ws.Columns.count))
-    
-    ' Сбрасываем всё форматирование (шрифты, заливки, границы и т.п.)
-    dataRange.ClearFormats
-    
-    ' Применяем стандартное форматирование ТОЛЬКО К ДАННЫМ (строки 2 и ниже)
-    With dataRange
-        .Font.Name = "Arial"           ' Шрифт
-        .Font.Size = 10                ' Размер шрифта
-        .Font.Bold = False             ' Не жирный
-        .Font.Color = RGB(0, 0, 0)     ' Черный цвет
-        .HorizontalAlignment = xlLeft  ' Выравнивание по левому краю
-        .VerticalAlignment = xlCenter  ' Выравнивание по центру по вертикали
-        .WrapText = False              ' Перенос текста отключён
-        .Borders.LineStyle = xlNone    ' Нет границ
-        .Interior.Color = xlNone       ' Нет заливки
-        .RowHeight = 15                 ' Высота строк
-    End With
-    
-    ' Устанавливаем ширину ВСЕХ столбцов = 30
-    ws.Cells.ColumnWidth = 30
-    
-    ' ПЕРВУЮ СТРОКУ НЕ ТРОГАЕМ - ОСТАВЛЯЕМ БЕЛОЙ
-    ' (убрал форматирование шапки)
-    
-End Sub
-
-' Вспомогательная функция IIf
-Function IIf(condition As Boolean, truePart As Variant, falsePart As Variant) As Variant
-    If condition Then
-        IIf = truePart
-    Else
-        IIf = falsePart
-    End If
-End Function
-

@@ -57,3 +57,6 @@ Public Const FILES_TARGET_START_ROWS As String = "B51"
 Public Const SPLIT_NUMBER_PATTERN As String = "[А-Яа-яA-Za-z0-9]+\.[0-9]+\.[0-9]+(-[0-9]{1,3})?"
 Public Const PRODUCT_NUMBER_PATTERN As String = "[А-Я]{2,4}\.\d{2,6}\.\d{2,6}(-\d{1,3})?"
 Public Const NAME_PREFIX_PATTERN As String = "^\d+\)\s"
+
+' Группы для NamesAndNumbersParse: префикс, номер, суффикс и необязательное исполнение.
+Public Const PARSED_NUMBER_PATTERN As String = "([A-ZА-Я]{4})\.(\d+)\.([^-\s]+)(?:-(\d+))?"
